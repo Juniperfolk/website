@@ -25,7 +25,7 @@ function juniperReset(){juniperExpired();try{window.turnstile.reset();}catch(e){
         <label for="location">Location (optional)</label><input id="location" name="location" placeholder="Town or city, country" maxlength="150">
         <div hidden><input name="website" tabindex="-1" autocomplete="off"></div>
         <label class="mailing-consent"><input type="checkbox" name="mailing_list" value="yes" required> Sign up to our mailing list</label>
-        <div class="cf-turnstile" data-sitekey="0x4AAAAAAGqkiBSXTWWhrXpQ" data-action="mailing" data-theme="dark" data-appearance="always" data-callback="juniperVerified" data-expired-callback="juniperExpired" data-error-callback="juniperError" data-timeout-callback="juniperExpired" data-refresh-expired="auto"></div><button class="outline-button" type="submit" disabled>JOIN MAILING LIST</button>
+        <div class="cf-turnstile" data-sitekey="0x4AAAAAAGqkiBSXTWWhrXpQ" data-action="mailing" data-theme="dark" data-appearance="interaction-only" data-callback="juniperVerified" data-expired-callback="juniperExpired" data-error-callback="juniperError" data-timeout-callback="juniperExpired" data-refresh-expired="auto"></div><button class="outline-button" type="submit" disabled>JOIN MAILING LIST</button>
         <p class="form-note" aria-live="polite"></p>
       </form>
     </section></main>  <footer class="site-footer" style="display:flex;flex-direction:column;align-items:stretch;gap:16px"><div style="display:flex;align-items:center;justify-content:center;gap:16px;width:100%">
