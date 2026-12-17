@@ -247,25 +247,27 @@ async function adminDiscounts(req,env,url){try{
  }catch(e){console.error('Discount admin',e.message);return json({error:e.message||'Discount settings unavailable'},400);}}
 function expiryTimestamp(date){return Math.floor((Date.parse(date+'T00:00:00Z')+86400000)/1000);}
 async function applyDiscounts(env,b,q){
+ const originalShipping=q.shipping;
+ if(q.subtotal+originalShipping<30)throw Error('Minimum order total is £0.30');
  q.discount=0;q.freeShipping=null;q.productCode=null;const db=env.DB,mode=env.STRIPE_MODE;
  const codes=b.codes===undefined?[b.discount_code,b.shipping_code].filter(Boolean):b.codes;
- if(!Array.isArray(codes)||codes.length>2||codes.some(c=>typeof c!=='string'))throw Error('Use up to two discount codes');
+ if(!Array.isArray(codes)||codes.length>2||codes.some(c=>typeof c!=='string'))throw Error('No more discount code can be added');
  const applied=[];
  for(const value of codes){
- const code=value.trim().toUpperCase();if(!/^[A-Z0-9-]{1,40}$/.test(code))throw Error('Invalid discount code');
+ const code=value.trim().toUpperCase();if(!/^[A-Z0-9-]{1,40}$/.test(code))throw Error('Discount code not valid');
  if(applied.some(c=>c.code===code))throw Error('Code already applied');
  const row=await db.prepare('SELECT * FROM discount_codes WHERE mode=? AND code=?').bind(mode,code).first();
- if(!row)throw Error('Code '+code+' not found in '+mode.toUpperCase()+' mode');
- if(!row.active)throw Error('Code '+code+' is disabled');
- if(row.expires_on&&expiryTimestamp(row.expires_on)<=Date.now()/1000)throw Error('Code '+code+' has expired');
+ if(!row)throw Error('Discount code not valid');
+ if(!row.active)throw Error('Discount code not valid');
+ if(row.expires_on&&expiryTimestamp(row.expires_on)<=Date.now()/1000)throw Error('Discount code not valid');
  const shipping=row.kind==='shipping';
- if(applied.some(c=>(c.kind==='shipping')===shipping))throw Error('These discount codes cannot be combined');
+ if(applied.some(c=>(c.kind==='shipping')===shipping))throw Error('No more discount code can be added');
  applied.push({code,kind:row.kind});
- const r=await db.prepare("SELECT COUNT(*) AS n FROM discount_shipping WHERE mode=? AND code=? AND state IN ('paid','reserved')").bind(mode,code).first();if(row.max_uses&&(row.uses||0)+r.n>=row.max_uses)throw Error('Code '+code+' has reached its usage limit');
- if(shipping){if(!q.tier||q.shipping===0)throw Error('Code '+code+' is not applicable to this basket');q.freeShipping=code;q.shipping=0;}
+ const r=await db.prepare("SELECT COUNT(*) AS n FROM discount_shipping WHERE mode=? AND code=? AND state IN ('paid','reserved')").bind(mode,code).first();if(row.max_uses&&(row.uses||0)+r.n>=row.max_uses)throw Error('Discount code not valid');
+ if(shipping){if(!q.tier||q.shipping===0)throw Error('Discount code not valid');q.freeShipping=code;q.shipping=Math.min(originalShipping,Math.max(0,30-q.subtotal));}
  else{q.productCode=code;q.discount=Math.min(q.subtotal,row.kind==='percent'?Math.round(q.subtotal*row.amount/10000):row.amount);}
 
- }q.applied=applied;q.total=q.subtotal+q.shipping-q.discount;
+ }q.discount=Math.min(q.discount,Math.max(0,q.subtotal+q.shipping-30));q.applied=applied;q.total=q.subtotal+q.shipping-q.discount;
 }
 async function reserveShipping(env,code,id){const r=await env.DB.prepare(`INSERT INTO discount_shipping(id,mode,code,state) SELECT ?,mode,code,'reserved' FROM discount_codes d WHERE mode=? AND code=? AND active=1 AND (expires_on IS NULL OR expires_on>=date('now')) AND (max_uses IS NULL OR max_uses>COALESCE(d.uses,0)+(SELECT COUNT(*) FROM discount_shipping r WHERE r.mode=d.mode AND r.code=d.code AND r.state IN ('paid','reserved')))`).bind(id,env.STRIPE_MODE,code).run();if(!r.meta.changes)throw Error('Discount code no longer available');}
 async function releaseReservation(env,id){await env.DB.prepare("UPDATE discount_shipping SET state='released' WHERE (id=? OR id=?) AND state='reserved'").bind(id,id+':product').run();}
